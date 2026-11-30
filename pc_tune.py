@@ -11,7 +11,10 @@ from typing import Callable
 
 STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "pc-tune/undo.json"
 SCHED = Path("/sys/kernel/sched_ext")
+NET = Path("/sys/class/net")
+BOOST = Path("/sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost")
 UNAVAILABLE = "unavailable"
+USES_MORE_POWER = {"power", "wifi", "boost"}
 
 
 @dataclass
@@ -55,6 +58,34 @@ def timer_command(value):
     return ["pkexec", "systemctl", action, "--now", "paccache.timer"]
 
 
+def wifi_device():
+    # shortcut: only the first Wi-Fi adapter, extend if someone uses several
+    return next((path.parent.name for path in sorted(NET.glob("*/wireless"))), "")
+
+
+def read_wifi():
+    device = wifi_device()
+    text = output("iw", "dev", device, "get", "power_save") if device else ""
+    return {"Power save: on": "power saving on",
+            "Power save: off": "power saving off"}.get(text, UNAVAILABLE)
+
+
+def wifi_command(value):
+    return ["pkexec", "iw", "dev", wifi_device(), "set", "power_save",
+            "off" if value == "power saving off" else "on"]
+
+
+def read_boost():
+    try:
+        return {"0": "off", "1": "on"}.get(BOOST.read_text().strip(), UNAVAILABLE)
+    except OSError:
+        return UNAVAILABLE
+
+
+def boost_command(value):
+    return ["pkexec", "sh", "-c", 'echo "$1" > "$2"', "sh", "1" if value == "on" else "0", str(BOOST)]
+
+
 TWEAKS = [
     Tweak("power", "Performance power profile",
           "Lets the processor favor speed. Uses more power and makes more heat and fan noise, "
@@ -66,6 +97,16 @@ TWEAKS = [
           "Favors the apps you are using when the processor is busy. Results vary. "
           "Lasts until you restart. Needs your password.",
           "bpfland", ("off",), read_scheduler, scheduler_command),
+    Tweak("boost", "Faster CPU boost after waiting (Intel)",
+          "Briefly raises the processor's minimum speed for tasks that were waiting on the disk "
+          "or other input/output. Gains vary, and it uses more power. Lasts until you restart. "
+          "Needs your password.",
+          "on", ("off",), read_boost, boost_command),
+    Tweak("wifi", "Lower Wi-Fi delay",
+          "Turns off Wi-Fi power saving, which can reduce lag in online games and calls. It won't "
+          "make your internet plan faster, and uses more battery. May reset when you reconnect "
+          "or restart. Needs your password.",
+          "power saving off", ("power saving on",), read_wifi, wifi_command),
     Tweak("cleanup", "Weekly package cache cleanup",
           "Saves disk space, not speed. Uses your paccache settings to remove old downloaded "
           "packages. Undo turns this off but can't bring back removed files. Needs your password.",
@@ -180,16 +221,19 @@ def build_window(app):
         page.append(row)
         rows[tweak.key] = check, status
 
+    # Outside the scrolling list, so buttons and errors are always visible.
+    footer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=12,
+                     margin_bottom=18, margin_start=24, margin_end=24)
     buttons = Gtk.Box(spacing=12, halign=Gtk.Align.END)
     undo_button = Gtk.Button(label="Undo changes")
     optimize_button = Gtk.Button(label="Optimize selected")
     optimize_button.add_css_class("suggested-action")
     buttons.append(undo_button)
     buttons.append(optimize_button)
-    page.append(buttons)
+    footer.append(buttons)
     result = label()
     result.set_selectable(True)
-    page.append(result)
+    footer.append(result)
 
     def selected():
         return {key for key, (check, _) in rows.items() if check.get_active()}
@@ -202,10 +246,10 @@ def build_window(app):
             check.set_sensitive(available)
             # Later refreshes never re-tick something the user left out.
             if first:
-                check.set_active(available and not (tweak.key == "power" and on_battery()))
+                check.set_active(available and not (tweak.key in USES_MORE_POWER and on_battery()))
             elif not available:
                 check.set_active(False)
-            status.set_label(f"Now: {value}" + (" (already on)" if value == tweak.target else ""))
+            status.set_label(f"Now: {value}" + (" (already set)" if value == tweak.target else ""))
         undo_button.set_sensitive(can_undo)
         optimize_button.set_sensitive(bool(selected()))
         result.set_label("\n".join(messages))
@@ -239,9 +283,12 @@ def build_window(app):
         check.connect("toggled", lambda c: c.get_sensitive()
                       and optimize_button.set_sensitive(bool(selected())))
 
-    scroll = Gtk.ScrolledWindow(child=page, hscrollbar_policy=Gtk.PolicyType.NEVER)
+    scroll = Gtk.ScrolledWindow(child=page, hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+    content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+    content.append(scroll)
+    content.append(footer)
     window = Gtk.ApplicationWindow(application=app, title="PC Tune", default_width=560,
-                                   default_height=680, child=scroll)
+                                   default_height=820, child=content)
     run(first=True)
     return window
 

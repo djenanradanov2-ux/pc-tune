@@ -1,4 +1,5 @@
 """Uses fake settings only; never changes the real system. Run: python3 test_pc_tune.py"""
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -83,6 +84,30 @@ class SchedulerTest(unittest.TestCase):
             for name, expected in (("bpfland_1.1.4", "bpfland"), ("lavd", "lavd")):
                 (Path(folder) / "root/ops").write_text(name + "\n")
                 self.assertEqual(app.read_scheduler(), expected)
+
+
+class HardwareTest(unittest.TestCase):
+    def test_wifi(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(app, "NET", Path(folder)):
+            self.assertEqual(app.read_wifi(), app.UNAVAILABLE)  # no Wi-Fi adapter
+            (Path(folder) / "wlan0/wireless").mkdir(parents=True)
+            for text, expected in (("Power save: on", "power saving on"),
+                                   ("Power save: off", "power saving off"),
+                                   ("unexpected", app.UNAVAILABLE)):
+                with patch.object(app, "output", return_value=text):
+                    self.assertEqual(app.read_wifi(), expected)
+            for value, setting in (("power saving on", "on"), ("power saving off", "off")):
+                self.assertEqual(app.wifi_command(value),
+                                 ["pkexec", "iw", "dev", "wlan0", "set", "power_save", setting])
+
+    def test_boost(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                patch.object(app, "BOOST", Path(folder) / "boost"):
+            self.assertEqual(app.read_boost(), app.UNAVAILABLE)  # not supported
+            for value in ("on", "off"):
+                # Runs the real write against a temporary file, without pkexec.
+                subprocess.run(app.boost_command(value)[1:], check=True)
+                self.assertEqual(app.read_boost(), value)
 
 
 if __name__ == "__main__":

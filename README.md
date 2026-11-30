@@ -1,9 +1,11 @@
 # PC Tune
 
-A small app for CachyOS with three optional changes and an undo button:
+A small app for CachyOS with five optional changes and an undo button:
 
 - **Performance power profile:** favors speed, but uses more power and makes more heat.
 - **bpfland CPU scheduler:** may keep apps responsive when the processor is busy. Turns off when you restart.
+- **Faster CPU boost after waiting (Intel):** briefly raises the processor's minimum speed after disk or other I/O waits. Uses more power and turns off when you restart.
+- **Lower Wi-Fi delay:** turns off Wi-Fi power saving. This may reduce lag, but won't make your internet plan faster. Uses more battery and may reset when you reconnect or restart.
 - **Weekly package cleanup:** removes old downloaded packages to save disk space. Undo can't bring back removed files.
 
 It does not lower RAM usage, and speed gains vary. The automated tests use fake settings;
@@ -15,7 +17,7 @@ Read the code before you run it.
 1. Install what the app needs:
 
    ```bash
-   sudo pacman -S --needed python python-gobject gtk4 polkit power-profiles-daemon scx-scheds scx-tools pacman-contrib
+   sudo pacman -S --needed python python-gobject gtk4 polkit power-profiles-daemon scx-scheds scx-tools pacman-contrib iw
    ```
 
    If pacman reports a conflict (for example with `tuned-ppd`), answer **no** to replacing
@@ -31,7 +33,7 @@ Read the code before you run it.
 
 4. Open **PC Tune** from your app menu.
 
-The scheduler and cleanup options ask for your password.
+Every option except the power profile asks for your password, once per option.
 
 ## Uninstall
 
