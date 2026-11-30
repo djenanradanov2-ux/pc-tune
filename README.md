@@ -12,26 +12,22 @@ It does not lower RAM usage, and speed gains vary. The automated tests use fake 
 the real changes haven't been fully tested yet. Try one option at a time.
 Read the code before you run it.
 
-## Install
+## Install or update
 
-1. Install what the app needs:
+Run this in a terminal, without `sudo`:
 
-   ```bash
-   sudo pacman -S --needed python python-gobject gtk4 polkit power-profiles-daemon scx-scheds scx-tools pacman-contrib iw
-   ```
+```bash
+curl -fsSL https://raw.githubusercontent.com/djenanradanov2-ux/pc-tune/main/install.sh | sh
+```
 
-   If pacman reports a conflict (for example with `tuned-ppd`), answer **no** to replacing
-   anything. Remove the conflicting package from the command and try again. An option may
-   show as "unavailable" or fail if its tool is missing.
+It downloads PC Tune and adds it to your app menu. If any packages it needs are missing, it
+shows them and asks for your password, and pacman asks before installing them. If pacman asks
+to replace a package, answer **no**. PC Tune may then not open, or some options may not work.
 
-2. On this page, click **Code → Download ZIP**, then extract it.
-3. Open a terminal in the extracted folder and run this. Don't use `sudo`:
+Then open **PC Tune** from your app menu. To update it, close the app and run the same command.
 
-   ```bash
-   sh install.sh
-   ```
-
-4. Open **PC Tune** from your app menu.
+You can read [install.sh](install.sh) before you run it. To install from a copy you've
+already downloaded, run `sh install.sh` in its folder.
 
 Every option except the power profile asks for your password, once per option.
 
